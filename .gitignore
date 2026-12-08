@@ -1,0 +1,6 @@
+# Brand assets are not part of the source release
+patches/public/
+
+# Never commit secrets
+.env
+.env.*
