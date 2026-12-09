@@ -57,6 +57,7 @@ put your own images at these paths:
 | `patches/auth/*` | Solana wallet login removed (UI and backend stub). Email / Google / Apple / Farcaster login unchanged. Supertype auth layout. |
 | `patches/frontend/logo.tsx`, `patches/ui/logo-text.component.tsx`, `patches/frontend/logout.component.tsx`, `patches/helpers/testomonials.tsx`, `patches/layout.component.tsx` | Supertype branding. The Dockerfile also renames user-facing "Postiz" text to "Supertype". |
 | `patches/frontend/gtm.component.tsx` | Google Tag Manager loader (container ID comes from `NEXT_PUBLIC_GTM_ID`). |
+| `patches/frontend/global-not-found.tsx` | Branded 404 page for the app (the Dockerfile enables Next.js `experimental.globalNotFound`). |
 | `patches/proxy.ts`, `patches/check.payment.tsx` | Routing and billing checks adjusted for the Supertype deployment. |
 | `patches/integrations/*`, `patches/frontend/show.all.providers.tsx`, `patches/frontend/add.provider.component.tsx` | Mastodon connects to any instance (instance URL field with server autocomplete; OAuth app auto-registered). Bluesky app-password hint. |
 | `patches/email/email.service.ts` | Branded, table-based email layout for all emails. Activation, password-reset and team-invite emails get a button plus a fallback link; user-entered names are HTML-escaped. |

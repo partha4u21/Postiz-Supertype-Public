@@ -13,6 +13,8 @@ COPY patches/pricing.js /app/apps/orchestrator/dist/libraries/nestjs-libraries/s
 COPY patches/onboarding.modal.tsx /app/apps/frontend/src/components/onboarding/onboarding.modal.tsx
 COPY patches/settings.component.tsx /app/apps/frontend/src/components/layout/settings.component.tsx
 COPY patches/frontend/public.component.tsx /app/apps/frontend/src/components/public-api/public.component.tsx
+# Branded app 404 (multiple root layouts → only global-not-found applies).
+COPY patches/frontend/global-not-found.tsx /app/apps/frontend/src/app/global-not-found.tsx
 COPY patches/frontend/agents.layout.tsx "/app/apps/frontend/src/app/(app)/(site)/agents/layout.tsx"
 COPY patches/top.menu.tsx /app/apps/frontend/src/components/layout/top.menu.tsx
 COPY patches/first.billing.component.tsx /app/apps/frontend/src/components/billing/first.billing.component.tsx
@@ -367,6 +369,22 @@ if (org.includes(oldInvite)) {
   console.log('patched invite email body');
 } else {
   console.log('invite email body patch: pattern not found');
+}
+JS
+
+# Enable Next.js global-not-found (used by patches/frontend/global-not-found.tsx).
+RUN node <<'JS'
+const fs = require('fs');
+const path = '/app/apps/frontend/next.config.js';
+let text = fs.readFileSync(path, 'utf8');
+if (text.includes('globalNotFound')) {
+  console.log('globalNotFound already set');
+} else if (text.includes('proxyTimeout: 90_000,')) {
+  text = text.replace('proxyTimeout: 90_000,', 'proxyTimeout: 90_000,\n    globalNotFound: true,');
+  fs.writeFileSync(path, text);
+  console.log('enabled experimental.globalNotFound');
+} else {
+  console.log('globalNotFound patch: pattern not found');
 }
 JS
 
