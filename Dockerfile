@@ -50,6 +50,8 @@ COPY patches/auth/login.tsx /app/apps/frontend/src/components/auth/login.tsx
 COPY patches/auth/wallet.provider.tsx /app/apps/frontend/src/components/auth/providers/wallet.provider.tsx
 # Disable Solana wallet login (UI + API); Nest DI keeps the stub provider.
 COPY patches/auth/wallet.provider.ts /app/apps/backend/src/services/auth/providers/wallet.provider.ts
+# Branded email layout + activation/reset email bodies.
+COPY patches/email/email.service.ts /app/libraries/nestjs-libraries/src/services/email.service.ts
 COPY patches/helpers/testomonials.tsx /app/libraries/react-shared-libraries/src/helpers/testomonials.tsx
 
 # --- Mastodon: any-instance connect (hide fixed mastodon via HIDDEN_PROVIDERS) ---
@@ -273,6 +275,46 @@ if (!settings.includes("name: 'mastodon-custom'")) {
   fs.writeFileSync(settingsPath, settings);
   console.log('added mastodon-custom to EmptySettings providers');
 }
+JS
+
+# Activation / password-reset emails: CTA button + fallback link instead of a
+# bare "here" link (helpers live in patches/email/email.service.ts).
+RUN node <<'JS'
+const fs = require('fs');
+const path = '/app/apps/backend/src/services/auth/auth.service.ts';
+let text = fs.readFileSync(path, 'utf8');
+const swaps = [
+  [
+    '`Click <a href="${process.env.FRONTEND_URL}/auth/activate/${obj.jwt}">here</a> to activate your account`',
+    'activationEmailBody(`${process.env.FRONTEND_URL}/auth/activate/${obj.jwt}`)',
+  ],
+  [
+    '`Click <a href="${process.env.FRONTEND_URL}/auth/activate/${jwt}">here</a> to activate your account`',
+    'activationEmailBody(`${process.env.FRONTEND_URL}/auth/activate/${jwt}`)',
+  ],
+  [
+    '`You have requested to reset your password. <br />Click <a href="${process.env.FRONTEND_URL}/auth/forgot/${resetValues}">here</a> to reset your password<br />The link will expire in 20 minutes`',
+    'resetPasswordEmailBody(`${process.env.FRONTEND_URL}/auth/forgot/${resetValues}`)',
+  ],
+];
+let applied = 0;
+for (const [old, neu] of swaps) {
+  if (text.includes(old)) {
+    text = text.replace(old, neu);
+    applied++;
+  } else {
+    console.log('auth email body patch: pattern not found:', old.slice(0, 60));
+  }
+}
+const imp = "import { EmailService } from '@gitroom/nestjs-libraries/services/email.service';";
+if (applied && text.includes(imp)) {
+  text = text.replace(
+    imp,
+    "import {\n  EmailService,\n  activationEmailBody,\n  resetPasswordEmailBody,\n} from '@gitroom/nestjs-libraries/services/email.service';"
+  );
+}
+fs.writeFileSync(path, text);
+console.log(`patched auth email bodies (${applied}/3)`);
 JS
 
 # Keep normalized instanceUrl from providers that return it (Mastodon custom).
