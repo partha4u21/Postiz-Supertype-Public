@@ -59,9 +59,9 @@ put your own images at these paths:
 | `patches/frontend/gtm.component.tsx` | Google Tag Manager loader (container ID comes from `NEXT_PUBLIC_GTM_ID`). |
 | `patches/proxy.ts`, `patches/check.payment.tsx` | Routing and billing checks adjusted for the Supertype deployment. |
 | `patches/integrations/*`, `patches/frontend/show.all.providers.tsx`, `patches/frontend/add.provider.component.tsx` | Mastodon connects to any instance (instance URL field with server autocomplete; OAuth app auto-registered). Bluesky app-password hint. |
-| `patches/email/email.service.ts` | Branded, table-based email layout for all emails. Activation and password-reset emails get a button plus a fallback link. |
+| `patches/email/email.service.ts` | Branded, table-based email layout for all emails. Activation, password-reset and team-invite emails get a button plus a fallback link; user-entered names are HTML-escaped. |
 | `patches/temporal.register.ts` / `.js` | Retries Temporal search-attribute registration on boot. |
-| `Dockerfile` (inline scripts) | Registers Dodo in the Nest modules, widens billing gates, gates X posting on add-on credits, normalizes `mastodon-custom` posts from the public API, switches activation / reset emails to the branded bodies, keeps normalized Mastodon instance URLs, points the self-hosted OAuth form at Settings → API, and rebrands user-facing text. |
+| `Dockerfile` (inline scripts) | Registers Dodo in the Nest modules, widens billing gates, gates X posting on add-on credits, normalizes `mastodon-custom` posts from the public API, switches activation / reset / invite emails to the branded bodies, renames user-facing "Postiz" text in backend emails and error messages, keeps normalized Mastodon instance URLs, points the self-hosted OAuth form at Settings → API, and rebrands user-facing text. |
 
 No AI provider keys (OpenAI, fal.ai, etc.) are needed. The upstream backend
 still contains its MCP routes; this version does not show them in the UI.

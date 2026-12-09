@@ -317,6 +317,59 @@ fs.writeFileSync(path, text);
 console.log(`patched auth email bodies (${applied}/3)`);
 JS
 
+# Backend / orchestrator user-facing text: the frontend rebrand step below
+# does not reach emails and API errors written by the backend. File-scoped so
+# identifiers elsewhere are untouched; every "Postiz" in these files is text
+# or a comment.
+RUN node <<'JS'
+const fs = require('fs');
+const files = [
+  '/app/apps/backend/src/api/routes/billing.controller.ts',
+  '/app/apps/backend/src/api/routes/no.auth.integrations.controller.ts',
+  '/app/apps/orchestrator/src/workflows/digest.email.workflow.ts',
+  '/app/libraries/nestjs-libraries/src/database/prisma/users/users.service.ts',
+  '/app/libraries/nestjs-libraries/src/database/prisma/organizations/organization.service.ts',
+  '/app/libraries/nestjs-libraries/src/integrations/social/facebook.provider.ts',
+  '/app/libraries/nestjs-libraries/src/integrations/social/threads.provider.ts',
+  '/app/libraries/nestjs-libraries/src/integrations/social/discord.provider.ts',
+  '/app/libraries/nestjs-libraries/src/integrations/social/tiktok.provider.ts',
+  '/app/libraries/nestjs-libraries/src/integrations/social/tiktok.business.provider.ts',
+];
+let total = 0;
+for (const file of files) {
+  if (!fs.existsSync(file)) {
+    console.log('backend rebrand: missing', file);
+    continue;
+  }
+  let s = fs.readFileSync(file, 'utf8');
+  const before = s;
+  s = s.replaceAll('`[Postiz] Your latest notifications`', '`Your latest Supertype notifications`');
+  s = s.replaceAll("'Refund issued from Chatbase'", "'Refund issued (Supertype)'");
+  s = s.replaceAll('https://postiz.com', 'https://supertype.in');
+  s = s.replaceAll('Postiz', 'Supertype');
+  if (s !== before) {
+    fs.writeFileSync(file, s);
+    total++;
+  }
+}
+console.log(`backend rebrand: ${total} files`);
+
+// Team invite: button + fallback link, names escaped (helper in email.service).
+const orgPath =
+  '/app/libraries/nestjs-libraries/src/database/prisma/organizations/organization.service.ts';
+let org = fs.readFileSync(orgPath, 'utf8');
+const oldInvite =
+  '`${inviter} has invited you to join the "${org.name}" team.<br /><a href="${url}">Accept the invitation</a> to get started.<br />The link will expire in 2 days.`';
+if (org.includes(oldInvite)) {
+  org = org.replace(oldInvite, 'inviteEmailBody(inviter, org.name, url)');
+  org = `import { inviteEmailBody } from '@gitroom/nestjs-libraries/services/email.service';\n` + org;
+  fs.writeFileSync(orgPath, org);
+  console.log('patched invite email body');
+} else {
+  console.log('invite email body patch: pattern not found');
+}
+JS
+
 # Keep normalized instanceUrl from providers that return it (Mastodon custom).
 # Upstream always overwrote with the raw query string, breaking hosts typed
 # without https:// and preventing providers from canonicalizing the URL.

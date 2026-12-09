@@ -56,6 +56,14 @@ ${emailFallbackLink(url)}
 <p style="margin:20px 0 0;font-size:13px;line-height:20px;color:${BRAND.muted};">Didn't sign up for Supertype? You can safely ignore this email.</p>`;
 }
 
+/** Body for the team-invite email (used by organization.service). */
+export function inviteEmailBody(inviter: string, orgName: string, url: string) {
+  return `<p style="margin:0;"><strong>${escapeHtml(inviter)}</strong> has invited you to join the <strong>${escapeHtml(orgName)}</strong> team on Supertype.</p>
+${emailButton(url, 'Accept invitation')}
+<p style="margin:16px 0 0;font-size:14px;line-height:22px;color:${BRAND.body};">This invitation expires in <strong>2 days</strong>.</p>
+${emailFallbackLink(url)}`;
+}
+
 /** Body for the "Reset your password" email (used by auth.service). */
 export function resetPasswordEmailBody(url: string) {
   return `<p style="margin:0;">We received a request to reset the password for your Supertype account. Click the button below to choose a new one.</p>
@@ -102,7 +110,7 @@ function renderEmailLayout({
       </td></tr>
       <tr><td height="4" bgcolor="${BRAND.purple}" style="background:${BRAND.purple};background-image:linear-gradient(90deg,#682ee1,#bc6ff7);font-size:0;line-height:0;">&nbsp;</td></tr>
       <tr><td bgcolor="#ffffff" style="background-color:#ffffff;border-radius:0 0 16px 16px;padding:40px 32px 36px;">
-        <h1 style="margin:0 0 16px;font-family:${BRAND.display};font-size:26px;line-height:34px;font-weight:800;letter-spacing:-0.3px;color:${BRAND.ink};">${subject}</h1>
+        <h1 style="margin:0 0 16px;font-family:${BRAND.display};font-size:26px;line-height:34px;font-weight:800;letter-spacing:-0.3px;color:${BRAND.ink};">${escapeHtml(subject)}</h1>
         <div style="font-family:${BRAND.font};font-size:16px;line-height:26px;color:${BRAND.body};">
           ${body}
         </div>
