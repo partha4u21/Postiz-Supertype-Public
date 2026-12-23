@@ -126,6 +126,7 @@ const useRenewal = () => {
 
 type XAddonStatus = {
   configured: boolean;
+  planAllowsX?: boolean;
   units: number;
   postsPerUnit: number;
   unitPrice: number;
@@ -1201,14 +1202,15 @@ export const MainBillingComponent: FC<{
           return;
         }
         if (url) {
+          const checkoutValue =
+            pricing[billing][
+              monthlyOrYearly === 'on' ? 'year_price' : 'month_price'
+            ];
           await track(TrackEnum.InitiateCheckout, {
-            value:
-              pricing[billing][
-                monthlyOrYearly === 'on' ? 'year_price' : 'month_price'
-              ],
+            value: checkoutValue,
             currency: 'USD',
           });
-          gtagSendEvent(url);
+          gtagSendEvent(url, { value: checkoutValue, currency: 'USD' });
           return;
         }
         if (portal) {
@@ -1299,7 +1301,8 @@ export const MainBillingComponent: FC<{
   const yearly = monthlyOrYearly === 'on';
   const tiers = Object.keys(pricing);
   const currentTier = subscription?.subscriptionTier || 'FREE';
-  const plans = tiers.filter((name) => !isGeneral || name !== 'FREE');
+  // Include Free so users can see the current plan and its limits.
+  const plans = tiers;
 
   const planAction = (name: string): PlanAction => {
     if (currentPackage === name && subscription?.cancelAt) {
@@ -1416,7 +1419,11 @@ export const MainBillingComponent: FC<{
       <div
         className={clsx(
           'grid gap-[16px] tablet:grid-cols-2 mobile:!grid-cols-1',
-          plans.length > 4 ? 'grid-cols-5' : 'grid-cols-4'
+          plans.length > 5
+            ? 'grid-cols-6'
+            : plans.length > 4
+            ? 'grid-cols-5'
+            : 'grid-cols-4'
         )}
       >
         {plans.map((name) => {

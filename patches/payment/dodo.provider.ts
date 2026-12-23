@@ -17,7 +17,7 @@ import { DODO_PROVIDER } from '@gitroom/nestjs-libraries/services/payment/paymen
 import { makeId } from '@gitroom/nestjs-libraries/services/make.is';
 import { XAddonService } from '@gitroom/nestjs-libraries/database/prisma/subscriptions/x-addon.service';
 
-type BillingTier = 'STANDARD' | 'TEAM' | 'PRO' | 'ULTIMATE';
+type BillingTier = 'NANO' | 'STANDARD' | 'TEAM' | 'PRO' | 'ULTIMATE';
 type Period = 'MONTHLY' | 'YEARLY';
 
 function dodoBaseUrl() {
@@ -141,7 +141,7 @@ export class DodoPaymentsProvider extends PaymentProviderAbstract {
     billing: BillingTier;
     period: Period;
   } {
-    const tiers: BillingTier[] = ['STANDARD', 'TEAM', 'PRO', 'ULTIMATE'];
+    const tiers: BillingTier[] = ['NANO', 'STANDARD', 'TEAM', 'PRO', 'ULTIMATE'];
     const periods: Period[] = ['MONTHLY', 'YEARLY'];
 
     for (const billing of tiers) {
@@ -871,7 +871,7 @@ export class DodoPaymentsProvider extends PaymentProviderAbstract {
   override async getRenewalDate(organizationId: string) {
     const active = await this.getActiveDodoSubscription(organizationId);
     if (!active) {
-      return { renewsAt: null, trialing: false };
+      return { renewsAt: null, trialing: false, unpaid: false };
     }
 
     const org = await this._organizationService.getOrgById(organizationId);
@@ -881,6 +881,8 @@ export class DodoPaymentsProvider extends PaymentProviderAbstract {
         : null,
       // Dodo keeps status=active during trials; local isTrailing is the source of truth.
       trialing: active.status === 'trialing' || !!org?.isTrailing,
+      // Dodo moves a subscription here when a renewal charge does not go through.
+      unpaid: ['past_due', 'on_hold', 'failed'].includes(active.status),
     };
   }
 

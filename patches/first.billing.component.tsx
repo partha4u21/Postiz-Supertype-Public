@@ -26,7 +26,6 @@ import { useDubClickId } from '@gitroom/frontend/components/layout/dubAnalytics'
 import { gtagSendEvent } from '@gitroom/frontend/components/layout/gtm.component';
 import SafeImage from '@gitroom/react/helpers/safe.image';
 import { useModals } from '@gitroom/frontend/components/layout/new-modal';
-import { deleteDialog } from '@gitroom/react/helpers/delete.dialog';
 import useCookie from 'react-use-cookie';
 import { LogoutComponent } from '@gitroom/frontend/components/layout/logout.component';
 import { DeveloperIconComponent } from '@gitroom/frontend/components/developer/developer.icon.component';
@@ -61,27 +60,7 @@ export const FirstBillingComponent = () => {
   const [tier, setTier] = useState('STANDARD');
   const [period, setPeriod] = useState('MONTHLY');
   const [featuresExpanded, setFeaturesExpanded] = useState(false);
-  // Optional X add-on units (0 = skip). Each unit = X_ADDON_POSTS_PER_UNIT posts/period.
-  const [xAddonQuantity, setXAddonQuantity] = useState(0);
   const fetch = useFetch();
-  const { data: xAddonStatus } = useSWR<{
-    configured?: boolean;
-    postsPerUnit?: number;
-    unitPrice?: number;
-  }>(
-    '/billing/x-addon',
-    async () => {
-      const response = await fetch('/billing/x-addon');
-      if (!response.ok) {
-        return { configured: false, postsPerUnit: 20, unitPrice: 8 };
-      }
-      return response.json();
-    },
-    { revalidateOnFocus: false }
-  );
-  const xPostsPerUnit = xAddonStatus?.postsPerUnit || 20;
-  const xUnitPrice = Number(xAddonStatus?.unitPrice) || 8;
-  const xAddonTotal = xAddonQuantity * xUnitPrice;
   const { mutate } = useSWRConfig();
   const modals = useModals();
   const t = useT();
@@ -103,7 +82,6 @@ export const FirstBillingComponent = () => {
     () => ({
       billing: tier,
       period: period,
-      xAddonQuantity,
       ...(datafast_visitor_id && datafast_session_id
         ? { datafast_visitor_id, datafast_session_id }
         : {}),
@@ -114,7 +92,6 @@ export const FirstBillingComponent = () => {
     [
       tier,
       period,
-      xAddonQuantity,
       datafast_visitor_id,
       datafast_session_id,
       dub,
@@ -135,21 +112,6 @@ export const FirstBillingComponent = () => {
   }, [useHostedCheckout, checkoutBody, fetch]);
 
   const startHostedCheckout = useCallback(async () => {
-    if (
-      xAddonStatus?.configured &&
-      xAddonQuantity <= 0 &&
-      !(await deleteDialog(
-        t(
-          'billing_x_addon_continue_without',
-          'X (Twitter) posting is not included in your plan. Without the add-on you cannot connect or post to X. Continue anyway?'
-        ),
-        t('billing_x_addon_continue_yes', 'Proceed without X'),
-        t('billing_x_addon_continue_title', 'X is not included'),
-        t('billing_x_addon_continue_no', 'Cancel')
-      ))
-    ) {
-      return;
-    }
     setCheckoutLoading(true);
     try {
       const result = await (
@@ -163,21 +125,19 @@ export const FirstBillingComponent = () => {
         return;
       }
       if (result?.url) {
-        gtagSendEvent(result.url);
+        gtagSendEvent(result.url, {
+          value: (pricing as any)[tier]?.[
+            period === 'MONTHLY' ? 'month_price' : 'year_price'
+          ],
+          currency: 'USD',
+        });
         return;
       }
       setStripeFailed(true);
     } finally {
       setCheckoutLoading(false);
     }
-  }, [
-    checkoutBody,
-    fetch,
-    mutate,
-    t,
-    xAddonQuantity,
-    xAddonStatus?.configured,
-  ]);
+  }, [checkoutBody, fetch, mutate]);
 
   const showYouTube = () => {
     modals.openModal({
@@ -185,7 +145,7 @@ export const FirstBillingComponent = () => {
       children: (
         <iframe
           className="h-full aspect-video min-w-[800px]"
-          src="https://www.youtube.com/embed/BdsCVvEYgHU?si=vvhaZJ8I5oXXvVJS?autoplay=1"
+          src="https://www.youtube.com/embed/PBQTADAMjEg?autoplay=1"
           title="Supertype Tutorial"
           allow="autoplay"
           allowFullScreen
@@ -212,8 +172,9 @@ export const FirstBillingComponent = () => {
     }
   }, [data?.blocked, mutate]);
 
+  // Checkout upsell only lists paid plans; Free is the default (see /billing).
   const price = useMemo(
-    () => Object.entries(pricing).filter(([key, value]) => key !== 'FREE'),
+    () => Object.entries(pricing).filter(([key]) => key !== 'FREE'),
     []
   );
 
@@ -299,11 +260,14 @@ export const FirstBillingComponent = () => {
             <AttachToFeedbackIcon />
             <DeveloperIconComponent />
             {/*<NotificationComponent />*/}
-            <div className="hover:text-newTextColor">
-              {user?.tier.current === 'FREE' && (
-                <LogoutComponent isIcon={true} />
-              )}
-            </div>
+            {user?.tier.current === 'FREE' && (
+              <>
+                <div className="w-[1px] h-[20px] bg-blockSeparator" />
+                <div className="hover:text-newTextColor">
+                  <LogoutComponent isShort={true} />
+                </div>
+              </>
+            )}
           </div>
         </div>
       </div>
@@ -330,46 +294,6 @@ export const FirstBillingComponent = () => {
                   'You will be redirected to complete payment for the selected plan.'
                 )}
               </div>
-              <div className="flex flex-col gap-[10px] p-[16px] rounded-[12px] bg-newBgColorInner/60">
-                <div className="flex flex-col gap-[2px]">
-                  <div className="text-[15px] font-[600]">
-                    {t('billing_x_addon_title', 'X (Twitter) posts')}
-                  </div>
-                  <div className="text-[13px] text-textItemBlur">
-                    ${xUnitPrice.toFixed(2)} / {xPostsPerUnit}{' '}
-                    {t('billing_x_addon_posts_label', 'posts')} ·{' '}
-                    {t('billing_x_addon_one_time', 'one-time')}
-                  </div>
-                </div>
-                <div className="flex items-center gap-[10px]">
-                  <button
-                    type="button"
-                    className="w-[36px] h-[36px] rounded-[8px] border border-newColColor text-[18px] shrink-0"
-                    onClick={() =>
-                      setXAddonQuantity((q) => Math.max(0, q - 1))
-                    }
-                    aria-label="Decrease X posts"
-                  >
-                    −
-                  </button>
-                  <div className="min-w-[48px] text-center text-[16px] font-[600]">
-                    {xAddonQuantity * xPostsPerUnit}
-                  </div>
-                  <button
-                    type="button"
-                    className="w-[36px] h-[36px] rounded-[8px] border border-newColColor text-[18px] shrink-0"
-                    onClick={() =>
-                      setXAddonQuantity((q) => Math.min(1000, q + 1))
-                    }
-                    aria-label="Increase X posts"
-                  >
-                    +
-                  </button>
-                  <div className="ms-auto text-[16px] font-[700] tabular-nums">
-                    ${xAddonTotal.toFixed(2)}
-                  </div>
-                </div>
-              </div>
               <button
                 type="button"
                 disabled={checkoutLoading}
@@ -378,7 +302,7 @@ export const FirstBillingComponent = () => {
               >
                 {checkoutLoading
                   ? t('loading', 'Loading...')
-                  : t('billing_pay_continue', 'Continue to payment')}
+                  : t('billing_pay_continue', 'Start 7-day Trial')}
               </button>
             </div>
           ) : stripeFailed ? (
@@ -504,7 +428,11 @@ export const FirstBillingComponent = () => {
                   </svg>
                 </button>
               </div>
-              <BillingFeatures tier={tier} expanded={featuresExpanded} />
+              <BillingFeatures
+                tier={tier}
+                expanded={featuresExpanded}
+                hideXAddon
+              />
             </div>
             <div className="flex flex-col mobile:hidden tablet:hidden">
               {/*<div>asd</div>*/}
@@ -527,10 +455,11 @@ type FeatureItem = {
 
 export const useBillingFeatures = (
   tier: string,
-  options?: { expanded?: boolean }
+  options?: { expanded?: boolean; hideXAddon?: boolean }
 ) => {
   const t = useT();
   const expanded = !!options?.expanded;
+  const hideXAddon = !!options?.hideXAddon;
   const features = useMemo(() => {
     const currentPricing = pricing[tier];
     const channelsOr = currentPricing.channel;
@@ -542,19 +471,36 @@ export const useBillingFeatures = (
       prefix: channelsOr,
     });
 
-    list.push({
-      key: 'billing_posts_per_month',
-      defaultValue: 'posts per month',
-      prefix:
-        currentPricing.posts_per_month > 10000
-          ? 'unlimited'
-          : currentPricing.posts_per_month,
-    });
+    if (currentPricing.posts_per_day) {
+      list.push({
+        key: 'billing_posts_per_day',
+        defaultValue: 'posts per day',
+        prefix: currentPricing.posts_per_day,
+      });
+    } else {
+      list.push({
+        key: 'billing_posts_per_month',
+        defaultValue: 'posts per month',
+        prefix:
+          currentPricing.posts_per_month > 10000
+            ? 'unlimited'
+            : currentPricing.posts_per_month,
+      });
+    }
 
-    list.push({
-      key: 'billing_x_via_addon',
-      defaultValue: 'X (Twitter) via optional add-on',
-    });
+    // Signup hides X (bought later from Billing when connecting X).
+    // Free plan explicitly excludes X.
+    if (currentPricing.allow_x === false) {
+      list.push({
+        key: 'billing_x_not_included',
+        defaultValue: 'X (Twitter) not included',
+      });
+    } else if (!hideXAddon) {
+      list.push({
+        key: 'billing_x_via_addon',
+        defaultValue: 'X (Twitter) via optional add-on',
+      });
+    }
 
     if (currentPricing.team_members) {
       list.push({
@@ -609,7 +555,7 @@ export const useBillingFeatures = (
     }
 
     return expanded ? list : list.filter((f) => !f.extra);
-  }, [tier, expanded]);
+  }, [tier, expanded, hideXAddon]);
 
   const renderFeature = (feature: FeatureItem) => {
     const translatedText = t(feature.key, feature.defaultValue);
@@ -628,11 +574,12 @@ export const useBillingFeatures = (
   }));
 };
 
-export const BillingFeatures: FC<{ tier: string; expanded?: boolean }> = ({
-  tier,
-  expanded = false,
-}) => {
-  const features = useBillingFeatures(tier, { expanded });
+export const BillingFeatures: FC<{
+  tier: string;
+  expanded?: boolean;
+  hideXAddon?: boolean;
+}> = ({ tier, expanded = false, hideXAddon = false }) => {
+  const features = useBillingFeatures(tier, { expanded, hideXAddon });
 
   return (
     <div className="grid grid-cols-2 mobile:grid-cols-1 gap-y-[8px] gap-x-[32px]">

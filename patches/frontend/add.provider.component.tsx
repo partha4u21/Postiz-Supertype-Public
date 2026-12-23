@@ -32,6 +32,41 @@ import copy from 'copy-to-clipboard';
 import { capitalize } from 'lodash';
 const resolver = classValidatorResolver(ApiKeyDto);
 
+// Add Channel display order (Supertype). Variants sit next to their main
+// platform; anything not listed keeps the backend order, after these.
+const CHANNEL_ORDER = [
+  'facebook',
+  'instagram',
+  'instagram-standalone',
+  'youtube',
+  'telegram',
+  'linkedin',
+  'linkedin-page',
+  'x',
+  'threads',
+  'bluesky',
+  'discord',
+  'twitch',
+  'tumblr',
+  'wordpress',
+  'slack',
+  'gmb',
+  'mastodon-custom',
+  'mastodon',
+  'lemmy',
+  'dribbble',
+  'devto',
+  'hashnode',
+  'kick',
+  'nostr',
+  'listmonk',
+  'whop',
+];
+const channelOrder = (identifier: string) => {
+  const index = CHANNEL_ORDER.indexOf(identifier);
+  return index === -1 ? CHANNEL_ORDER.length : index;
+};
+
 export const useAddProvider = (update?: () => void, invite?: boolean) => {
   const modal = useModals();
   const fetch = useFetch();
@@ -715,19 +750,22 @@ export const AddProviderComponent: FC<{
       ) =>
       async () => {
         const onboardingParam = onboarding ? 'onboarding=true' : '';
-        // X stays visible in the list; connect requires an active add-on with credits.
+        // X stays visible; Free plan must upgrade, paid plans need add-on credits.
         if (identifier === 'x') {
           try {
             const status = await (await fetch('/billing/x-addon')).json();
-            if (status?.configured && !status?.canUseX) {
+            if (!status?.canUseX) {
               toaster.show(
-                status?.units > 0
-                  ? 'X post credits are used up. Buy more units on Billing.'
-                  : 'X requires the optional X add-on. Open Billing to add it.',
+                status?.planAllowsX === false
+                  ? 'X is not included on the Free plan. Upgrade to connect X.'
+                  : status?.units > 0
+                    ? 'X post credits are used up. Buy more units on Billing.'
+                    : 'X requires the optional X add-on. Open Billing to add it.',
                 'warning'
               );
               modal.closeAll();
-              window.location.href = '/billing#x-addon';
+              window.location.href =
+                status?.planAllowsX === false ? '/billing' : '/billing#x-addon';
               return;
             }
           } catch {
@@ -1012,6 +1050,10 @@ export const AddProviderComponent: FC<{
                 !item.customFields
               );
             })
+            .sort(
+              (a, b) =>
+                channelOrder(a.identifier) - channelOrder(b.identifier)
+            )
             .map((item) => (
               <div
                 key={item.identifier}

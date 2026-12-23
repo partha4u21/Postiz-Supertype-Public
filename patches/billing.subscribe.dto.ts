@@ -5,11 +5,19 @@ export class BillingSubscribeDto {
   @IsIn(['MONTHLY', 'YEARLY'])
   period: 'MONTHLY' | 'YEARLY';
 
-  @IsIn(['STANDARD', 'PRO', 'TEAM', 'ULTIMATE'])
-  billing: 'STANDARD' | 'PRO' | 'TEAM' | 'ULTIMATE';
+  @IsIn(['NANO', 'STANDARD', 'PRO', 'TEAM', 'ULTIMATE'])
+  billing: 'NANO' | 'STANDARD' | 'PRO' | 'TEAM' | 'ULTIMATE';
 
   utm: string;
 
+  // Dub click id, sent to Stripe as the checkout's client_reference_id
+  // (dub_id_ + the id, which Stripe caps at 200 chars). A value that isn't a
+  // plain id of up to 100 chars is dropped instead of failing the checkout.
+  @Transform(({ value }) =>
+    typeof value === 'string' && /^[\w-]{1,100}$/.test(value)
+      ? value
+      : undefined
+  )
   dub: string;
 
   datafast_session_id: string;

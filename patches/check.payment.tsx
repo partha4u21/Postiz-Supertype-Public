@@ -6,6 +6,7 @@ import { timer } from '@gitroom/helpers/utils/timer';
 import { useToaster } from '@gitroom/react/toaster/toaster';
 import { useDecisionModal } from '@gitroom/frontend/components/layout/new-modal';
 import { useT } from '@gitroom/react/translation/get.transation.service.client';
+import { firePaidConversion } from '@gitroom/frontend/components/layout/gtm.component';
 function resolveCheckId(raw: string | null | undefined) {
   if (!raw || raw === 'undefined' || raw === 'null') {
     return '';
@@ -68,6 +69,9 @@ export const CheckPaymentInner: FC<{
       setShowLoader(false);
     }
     if (status === 2) {
+      // Payment confirmed by the backend: the only place the paid
+      // Google Ads conversion is sent.
+      firePaidConversion(props.check);
       setShowLoader(false);
       props.mutate();
     }

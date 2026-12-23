@@ -450,9 +450,87 @@ for (const path of paths) {
 }
 JS
 
-# Rebuild backend so the new provider lands in dist/ (runtime uses compiled JS).
+# Add NANO ($1) to SubscriptionTier. Keep BASIC if present so prisma db push
+# does not try to drop the leftover Postgres enum label from the first rename.
+RUN node <<'JS'
+const fs = require('fs');
+const path =
+  '/app/libraries/nestjs-libraries/src/database/prisma/schema.prisma';
+let text = fs.readFileSync(path, 'utf8');
+if (text.includes('NANO')) {
+  console.log('SubscriptionTier already has NANO');
+  process.exit(0);
+}
+const variants = [
+  `enum SubscriptionTier {
+  STANDARD
+  PRO
+  TEAM
+  ULTIMATE
+}`,
+  `enum SubscriptionTier {
+  BASIC
+  STANDARD
+  PRO
+  TEAM
+  ULTIMATE
+}`,
+];
+const neu = `enum SubscriptionTier {
+  NANO
+  BASIC
+  STANDARD
+  PRO
+  TEAM
+  ULTIMATE
+}`;
+let replaced = false;
+for (const old of variants) {
+  if (text.includes(old)) {
+    text = text.replace(old, neu);
+    replaced = true;
+    break;
+  }
+}
+if (!replaced) {
+  throw new Error('SubscriptionTier enum block not found for NANO patch');
+}
+fs.writeFileSync(path, text);
+console.log('added NANO to SubscriptionTier (kept BASIC for DB compat)');
+JS
+
+# Widen subscription billing unions so NANO type-checks (service + repository).
+# Sentinel first so FREE|STANDARD… is not a substring of the paid-only union.
+RUN node <<'JS'
+const fs = require('fs');
+const paid = "'STANDARD' | 'TEAM' | 'PRO' | 'ULTIMATE'";
+const paidWithNano = "'NANO' | 'STANDARD' | 'TEAM' | 'PRO' | 'ULTIMATE'";
+const freeWithNano = "'FREE' | 'NANO' | 'STANDARD' | 'TEAM' | 'PRO' | 'ULTIMATE'";
+function patch(path) {
+  let text = fs.readFileSync(path, 'utf8');
+  if (!text.includes(paid) && !text.includes("'FREE' | 'STANDARD'")) {
+    throw new Error('billing unions not found: ' + path);
+  }
+  const before = text;
+  text = text.split(paid).join('__PAID_TIERS__');
+  const paidHits = before.split(paid).length - 1;
+  text = text.split("'FREE' | __PAID_TIERS__").join(freeWithNano);
+  text = text.split('__PAID_TIERS__').join(paidWithNano);
+  fs.writeFileSync(path, text);
+  console.log('NANO unions patched', path, { paidHits });
+}
+patch(
+  '/app/libraries/nestjs-libraries/src/database/prisma/subscriptions/subscription.service.ts'
+);
+patch(
+  '/app/libraries/nestjs-libraries/src/database/prisma/subscriptions/subscription.repository.ts'
+);
+JS
+
 WORKDIR /app
 ENV NODE_OPTIONS=--max-old-space-size=8192
+# Regenerate Prisma client after enum change, then rebuild Nest dist.
+RUN cd /app && pnpm exec prisma generate --schema=libraries/nestjs-libraries/src/database/prisma/schema.prisma
 RUN pnpm run build:backend
 
 # Rebuild orchestrator dist copies of shared payment libs used at runtime.

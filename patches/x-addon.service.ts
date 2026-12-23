@@ -1,6 +1,7 @@
 import { HttpException, HttpStatus, Injectable } from '@nestjs/common';
 import { PrismaRepository } from '@gitroom/nestjs-libraries/database/prisma/prisma.service';
 import { SubscriptionRepository } from '@gitroom/nestjs-libraries/database/prisma/subscriptions/subscription.repository';
+import { pricing } from '@gitroom/nestjs-libraries/database/prisma/subscriptions/pricing';
 import dayjs from 'dayjs';
 
 export const X_ADDON_UNITS_TYPE = 'x_addon_units';
@@ -20,6 +21,17 @@ export class XAddonService {
   /** Feature is active only when a Dodo X add-on product id is configured. */
   isConfigured() {
     return !!process.env.DODO_ADDON_X;
+  }
+
+  /** Free plan excludes X; paid plans use the optional add-on when configured. */
+  private async planAllowsX(organizationId: string) {
+    const subscription =
+      await this._subscriptionRepository.getSubscriptionByOrganizationId(
+        organizationId
+      );
+    const tier = subscription?.subscriptionTier || 'FREE';
+    const plan = pricing[tier] || pricing.FREE;
+    return plan.allow_x !== false;
   }
 
   postsPerUnit() {
@@ -103,6 +115,7 @@ export class XAddonService {
   }
 
   async status(organizationId: string) {
+    const planAllowsX = await this.planAllowsX(organizationId);
     const configured = this.isConfigured();
     const units = configured ? await this.getUnits(organizationId) : 0;
     const postsPerUnit = this.postsPerUnit();
@@ -111,6 +124,7 @@ export class XAddonService {
     const remaining = Math.max(0, allowance - used);
     return {
       configured,
+      planAllowsX,
       units,
       postsPerUnit,
       unitPrice: this.unitPrice(),
@@ -119,19 +133,31 @@ export class XAddonService {
       used,
       remaining,
       hasAddon: units > 0,
-      canUseX: configured ? remaining > 0 : true,
+      canUseX: planAllowsX && (configured ? remaining > 0 : true),
     };
   }
 
   /**
-   * Throw 402 when X add-on is required and the org has no remaining credits.
-   * When DODO_ADDON_X is unset, X stays open (legacy behaviour).
+   * Throw 402 when the plan excludes X, or when the X add-on is required and
+   * the org has no remaining credits. When DODO_ADDON_X is unset on a paid
+   * plan, X stays open (legacy behaviour).
    */
   async assertCanUseX(organizationId: string, needed = 1) {
-    if (!this.isConfigured()) {
-      return this.status(organizationId);
-    }
     const s = await this.status(organizationId);
+    if (!s.planAllowsX) {
+      throw new HttpException(
+        {
+          section: 'x_addon',
+          action: 'create',
+          message:
+            'X is not included on the Free plan. Upgrade to a paid plan to connect X.',
+        },
+        HttpStatus.PAYMENT_REQUIRED
+      );
+    }
+    if (!this.isConfigured()) {
+      return s;
+    }
     if (s.remaining < needed) {
       throw new HttpException(
         {
@@ -149,10 +175,14 @@ export class XAddonService {
   }
 
   async reservePosts(organizationId: string, count: number) {
-    if (!this.isConfigured() || count <= 0) {
+    if (count <= 0) {
       return;
     }
+    // Always enforce Free-plan X block; credit burn only when add-on is configured.
     await this.assertCanUseX(organizationId, count);
+    if (!this.isConfigured()) {
+      return;
+    }
     await this._credits.model.credits.create({
       data: {
         organizationId,
